@@ -26,7 +26,8 @@ class Source:
 
     key: str  # 和对象种类的键一样，链接就由那边的 look 给。会存进数据库，发布后不改
     name: str
-    read: Callable[[Session, Collection[int]], Mapping[int, Text]] | str  # 没有的不返回，检索就当删了
+    # 没有的不返回，检索就当删了。它不知道是谁在查，所以只能放凡是看得到这一份的人都能看的
+    read: Callable[[Session, Collection[int]], Mapping[int, Text]] | str
     visible: Callable[[Session, Any], Any] | str  # 这个人看得到的，写成只选编号的查询。权限全靠它，不能漏
     open: bool = False  # 能不能给站点以外的程序查，例如 AI。现在还没有对外的接口，先声明着
     every: Callable[[Session], Any] | str | None = None  # 全部编号的查询。写了它，头一次装上检索时会把以前的内容补上
@@ -64,7 +65,7 @@ class Search(Protocol):
         """写入或替换之后说一声，一分钟内会来取。同一个编号说几遍都一样。"""
 
     def forget(self, db: Session, kind: str, ids: Collection[int]) -> None:
-        """删除，或者以后不许再查到。提交以后就查不到了。"""
+        """删除，或者以后不许再查到。提交以后就查不到了，内容还在也不再收，直到再说一次 changed。"""
 
     def find(self, db: Session, user: Any, text: str, kinds: Collection[str] | None = None, limit: int = 20) -> Sequence[Found]:
         """这个人现在看得到的，好的在前。"""

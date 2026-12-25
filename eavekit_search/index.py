@@ -9,7 +9,8 @@ import re
 from collections.abc import Collection, Iterable, Iterator
 from typing import Any
 
-from sqlalchemy import BigInteger, Column, DateTime, Index, Integer, String, Table, Text, and_, case, cast, delete, func, insert, or_, select, true
+from fastapi import HTTPException
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Index, Integer, String, Table, Text, and_, case, cast, delete, func, insert, or_, select, true
 from sqlalchemy.dialects.postgresql import TSQUERY, TSVECTOR
 from sqlalchemy.orm import Session
 
@@ -39,6 +40,14 @@ todo = Table(  # 等着整理的。同一份可以有好几行，取的时候只
     Column("kind", String(64), nullable=False, index=True),
     Column("ref", BigInteger, nullable=False),
 )
+hidden = Table(  # 说过 forget 的，哪怕内容还在也不收，直到再说一次 changed。同一份可以有好几行
+    "search_hidden", metadata,
+    Column("id", BigInteger().with_variant(Integer, "sqlite"), primary_key=True),
+    Column("kind", String(64), nullable=False),
+    Column("ref", BigInteger, nullable=False),
+    Index("ix_search_hidden_ref", "kind", "ref"),
+)
+SHOWN = ~select(hidden.c.id).where(hidden.c.kind == docs.c.kind, hidden.c.ref == docs.c.ref).exists()
 
 
 def _words(title: str, body: str) -> str:
@@ -60,6 +69,35 @@ def _has(db: Session, words: Iterable[str]) -> Any:
     return and_(true(), *(docs.c.terms.like(f"% {w} %") for w in words))
 
 
+def _sounds(db: Session, token: str) -> Any:
+    """标题的拼音对不对得上，能跳字。SQLite 自己没有正则，Python 的又会卡住，所以换成 match.sounds。"""
+    if db.get_bind().dialect.name == "postgresql":
+        return docs.c.title_py.regexp_match(match.pattern(token, gaps=True))
+    here = db.connection()
+    if not here.info.get("eavekit_sounds"):
+        here.connection.driver_connection.create_function("eavekit_sounds", 2, lambda q, py: match.sounds(q, py, gaps=True), deterministic=True)
+        here.info["eavekit_sounds"] = True
+    return func.eavekit_sounds(token, docs.c.title_py, type_=Boolean)
+
+
+def _points(tokens: Iterable[str], x: Any) -> int:
+    """拿现在的样子再对一遍，规则和 _ways 一样。有一个词对不上就是 0。
+
+    在请求里算，所以长正文不转拼音，只靠正文拼音对上的，等整理完再给。"""
+    title, py, total = match._norm(x.title), match.encode((x.title or "")[:500])[0], 0
+    text = f"{title} {match._norm(x.body)}"
+    spelt = set(content.content_terms(text).split()) if len(text) < 20_000 else set()
+    for t in tokens:
+        words, spelled = [w for w in terms.query_terms(t) if len(w) <= MAX_WORD], content.content_query(t)
+        sound = match.sounds(t, py, gaps=True)
+        if not (sound or words and all(w in text for w in words) or spelled and spelt.issuperset(spelled)):
+            if words or spelled or match.usable(t):
+                return 0
+            continue
+        total += 4 if match._norm(t).strip() in title else 3 if sound else 1
+    return total
+
+
 def _ways(db: Session, token: str) -> tuple[Any, Any] | None:
     """一个词怎么算命中，和命中了值几分：标题里有原字的最靠前，再是标题的拼音，最后是正文。"""
     ways, plain = [], match._norm(token).strip()
@@ -68,12 +106,12 @@ def _ways(db: Session, token: str) -> tuple[Any, Any] | None:
         ways.append(_has(db, words))
     if spelled := content.content_query(token):
         ways.append(_has(db, spelled))
-    sound = pat if (pat := match.pattern(token, gaps=True)) else None
-    if sound:
-        ways.append(docs.c.title_py.regexp_match(sound))
+    sound = _sounds(db, token) if match.usable(token) else None
+    if sound is not None:
+        ways.append(sound)
     if not ways:
         return None
-    points = [(title, 4)] + ([(docs.c.title_py.regexp_match(sound), 3)] if sound else [])
+    points = [(title, 4)] + ([(sound, 3)] if sound is not None else [])
     return or_(*ways), case(*points, else_=1)
 
 
@@ -90,29 +128,68 @@ class Docs:
 
     def __init__(self, kit: Any) -> None:
         self.kit, self.filled = kit, False
+        self._told: set[str] = set()
 
     def sources(self) -> dict[str, tuple[Any, Source]]:
-        return {s.key: (p, s) for p, s in self.kit.collect("sources")}
+        """一家写错了只丢它的，不能让别的也查不了。"""
+        out: dict[str, tuple[Any, Source]] = {}
+        for p in self.kit.live():
+            some = getattr(p, "sources", None)
+            for s in some if isinstance(some, list | tuple) else ():
+                if not all(hasattr(s, x) for x in ("key", "name", "read", "visible")):
+                    self._tell(f"插件 {p.name} 的 sources 里有一项不是登记给检索的内容，跳过")
+                elif s.key in out:
+                    self._tell(f"插件 {out[s.key][0].name} 和 {p.name} 都登记了 {s.key}，只用前一个")
+                else:
+                    out[s.key] = (p, s)
+        return out
+
+    def _tell(self, what: str) -> None:
+        if what not in self._told:
+            self._told.add(what)
+            log.error(what)
 
     def call(self, owner: Any, fn: Any, *args: Any) -> Any:
         return self.kit.method(owner, fn)(*args)
+
+    def read(self, db: Session, kind: str, p: Any, s: Source, ids: Collection[int]) -> dict[int, Any]:
+        """现在的样子。整批取出错就一份一份来，只丢坏的那几份。"""
+        if not ids:
+            return {}
+        try:
+            with db.begin_nested():
+                return dict(self.call(p, s.read, db, ids))
+        except Exception:
+            if len(ids) == 1:
+                log.exception("取 %s %s 时出错，先跳过它", kind, *ids)
+                return {}
+        out: dict[int, Any] = {}
+        for i in ids:
+            out |= self.read(db, kind, p, s, [i])
+        return out
 
     # ---------------- 建索引 ----------------
 
     def changed(self, db: Session, kind: str, ids: Collection[int]) -> None:
         if kind not in self.sources():
             return log.error("没有插件登记过 %s，它的内容不进检索", kind)
+        self._each(db, delete(hidden), hidden, kind, ids)
         self._queue(db, kind, ids)
 
     def forget(self, db: Session, kind: str, ids: Collection[int]) -> None:
+        self._each(db, delete(docs), docs, kind, ids)
+        self._queue(db, kind, ids, hidden)
+        self._queue(db, kind, ids)  # 正好在整理它的那一次可能又写回来，所以再看一遍。内容真没了的，那时把上面这行也清掉
+
+    @staticmethod
+    def _each(db: Session, stmt: Any, table: Table, kind: str, ids: Collection[int]) -> None:
         ids = list(ids)
         for i in range(0, len(ids), 500):
-            db.execute(delete(docs).where(docs.c.kind == kind, docs.c.ref.in_(ids[i:i + 500])))
-        self._queue(db, kind, ids)  # 正好在整理它的那一次可能又写回来，所以再看一遍
+            db.execute(stmt.where(table.c.kind == kind, table.c.ref.in_(ids[i:i + 500])))
 
-    def _queue(self, db: Session, kind: str, ids: Collection[int]) -> None:
+    def _queue(self, db: Session, kind: str, ids: Collection[int], table: Table = todo) -> None:
         if rows := [{"kind": kind, "ref": i} for i in dict.fromkeys(ids)]:
-            db.execute(insert(todo), rows)
+            db.execute(insert(table), rows)
 
     def refill(self, db: Session, everything: bool = False) -> int:
         """能列出全部编号的，少了的补上，多出来的去掉。everything 是全都重新整理。返回排上了几份，调用方提交。"""
@@ -121,6 +198,7 @@ class Docs:
             have = set(db.scalars(select(docs.c.ref).where(docs.c.kind == kind)))
             every = set(db.scalars(self.call(p, s.every, db))) if getattr(s, "every", None) else None
             want = have | (every or set()) if everything else set() if every is None else have ^ every
+            want -= set(db.scalars(select(hidden.c.ref).where(hidden.c.kind == kind)))
             self._queue(db, kind, sorted(want))
             n += len(want)
         return n
@@ -158,9 +236,11 @@ class Docs:
     def _take(self, db: Session, kind: str, p: Any, s: Source, ids: set[int]) -> None:
         got = self.call(p, s.read, db, ids)
         db.execute(delete(docs).where(docs.c.kind == kind, docs.c.ref.in_(ids)))
+        self._each(db, delete(hidden), hidden, kind, ids - got.keys())
+        no = set(db.scalars(select(hidden.c.ref).where(hidden.c.kind == kind, hidden.c.ref.in_(ids))))
         rows = []
         for i, x in got.items():
-            if i in ids:
+            if i in ids - no:
                 title, body = (x.title or "").replace("\0", ""), x.body or ""
                 rows.append({"kind": kind, "ref": i, "title": match._norm(title)[:500], "title_py": match.encode(title[:500])[0], "terms": _words(title, body), "at": x.at})
         if rows:
@@ -178,19 +258,23 @@ class Docs:
         for kind, (p, s) in self.sources().items():
             if kinds is not None and kind not in kinds:
                 continue
-            stmt = select(docs.c.ref, points).where(docs.c.kind == kind, *(w[0] for w in ways))
+            stmt = select(docs.c.ref, points).where(docs.c.kind == kind, SHOWN, *(w[0] for w in ways))
             try:
                 with db.begin_nested():
                     stmt = stmt.where(docs.c.ref.in_(self.call(p, s.visible, db, user)))
                     # 多取几份：刚删掉还没整理的，下面会去掉
                     rows = db.execute(stmt.order_by(points.desc(), docs.c.at.desc().nulls_last(), docs.c.ref.desc()).limit(limit + 10)).all()
-                    texts = self.call(p, s.read, db, [r.ref for r in rows]) if rows else {}
             except Exception:
                 log.exception("在 %s 里查时出错，先跳过它", kind)
                 continue
+            score = {r.ref: r.points for r in rows}
+            texts = self.read(db, kind, p, s, list(score))
+            # 改过还没整理的，索引里是老词，拿现在的样子再对一遍，不然删掉的字还能对上
+            for i in set(db.scalars(select(todo.c.ref).where(todo.c.kind == kind, todo.c.ref.in_(score)))) & texts.keys():
+                score[i] = _points(tokens, texts[i])
             links = self.links(db, user, kind, texts)
-            out += [Found(kind, r.ref, x.title, _snippet(x.body or "", tokens), links[r.ref], x.at, r.points, getattr(x, "extra", None) or {})
-                    for r in rows if r.ref in links and (x := texts.get(r.ref))]
+            out += [Found(kind, i, x.title, _snippet(x.body or "", tokens), links[i], x.at, score[i], getattr(x, "extra", None) or {})
+                    for i in score if score[i] and i in links and (x := texts.get(i))]
         out.sort(key=lambda f: (-f.score, -(f.at.timestamp() if f.at else 0)))
         return out[:limit]
 
@@ -233,18 +317,31 @@ class Passages:
     def find(self, db: Session, user: Any, question: str, folder: int | None = None) -> list[Passage]:
         words = (terms.query_terms(_FILLER.sub(" ", question)) or terms.query_terms(question))[:MAX_WORDS]
         words = [w for w in words if len(w) <= MAX_WORD]
-        mine, sources = [], self.docs.sources()
-        for kind, (p, s) in sources.items():
-            within = getattr(s, "within", None)
-            if folder is not None and not within:
+        sources, total, refused, there = self.docs.sources(), 0, None, False
+        hits: dict[str, list[tuple[str, int]]] = {w: [] for w in words}
+        for kind, (p, s) in sources.items() if words else ():
+            stmt = select(docs.c.ref).where(docs.c.kind == kind, SHOWN)
+            if folder is not None:
+                if not (within := getattr(s, "within", None)):
+                    continue
+                try:
+                    stmt = stmt.where(docs.c.ref.in_(self.docs.call(p, within, db, user, folder)))
+                except HTTPException as e:  # 没有这个文件夹，或者看不到。别的内容里可能有
+                    refused = e
+                    continue
+            there = True
+            try:
+                with db.begin_nested():
+                    stmt = stmt.where(docs.c.ref.in_(self.docs.call(p, s.visible, db, user)))
+                    got = {w: db.scalars(stmt.where(_has(db, [w]))).all() for w in words}
+                    total += db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+            except Exception:
+                log.exception("在 %s 里挑段落时出错，先跳过它", kind)
                 continue
-            can = [docs.c.kind == kind, docs.c.ref.in_(self.docs.call(p, s.visible, db, user))]
-            mine.append(and_(*can, docs.c.ref.in_(self.docs.call(p, within, db, user, folder))) if folder is not None else and_(*can))
-        if not words or not mine:
-            return []
-        base = select(docs.c.kind, docs.c.ref).where(or_(*mine))
-        hits = {w: [(r.kind, r.ref) for r in db.execute(base.where(_has(db, [w])))] for w in words}
-        total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+            for w, ids in got.items():
+                hits[w] += [(kind, i) for i in ids]
+        if refused and not there:
+            raise refused
         weight = {w: math.log(1 + total / len(got)) for w, got in hits.items() if got}
         score: dict[tuple[str, int], float] = {}
         for w, v in weight.items():
@@ -256,7 +353,7 @@ class Passages:
             p, s = sources[kind]
             ids = [i for k, i in top if k == kind]
             links = self.docs.links(db, user, kind, ids)
-            for i, x in self.docs.call(p, s.read, db, ids).items():
+            for i, x in self.docs.read(db, kind, p, s, ids).items():
                 if i in links:
                     out += self._best(kind, i, x, links[i], weight)
         out.sort(key=lambda x: -x[0])

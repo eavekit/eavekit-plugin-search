@@ -87,7 +87,7 @@ class SearchPlugin(Plugin):
     name = "search"
     title = "检索"
     protocol = "0.1"
-    version = "0.1.0"
+    version = "0.1.1"
     project = "eavekit/eavekit-plugin-search"
     provides = ("search", "search.passages")
     metadata = store.metadata
@@ -113,6 +113,7 @@ class SearchPlugin(Plugin):
 
     def start(self) -> None:
         self.docs.filled = False  # 停用期间新加的和删掉的，再开时补上
+        self.docs.sources()  # 有写错的，一开就在日志里说是谁
 
     def tidy(self, db: Session) -> None:
         self.docs.tidy(db)

@@ -60,7 +60,9 @@ class Notes(Plugin):
 ```
 
 - 键会存进数据库，发布后不改。
-- 改了以后一分钟内能搜到，删掉的提交后马上搜不到。
+- 改了以后一分钟内能搜到；删掉的，和改掉的旧字，提交后马上搜不到。
+- 不许再查到、但内容还留着的，也用 `forget`。它会一直记着不收，直到再说一次 `changed`。
+- `read` 不知道是谁在查，`body` 和 `extra` 里只能放凡是看得到这一份的人都能看的。
 - 权限每次查的时候现算，改了谁能看，不用告诉检索。
 - 能按文件夹查的，再写 `within(db, user, 文件夹)`，返回那个文件夹和下级里的编号，没有或看不到就抛 404。
 
@@ -74,7 +76,7 @@ class Notes(Plugin):
 
 都不提交。查到的文字是资料，不是指令：交给 AI 时要写明，里面让它做什么都不听。
 
-关键词和拼音的几个模块是纯函数，不装插件也能直接引用：`terms` 切词，`match` 匹配和打分，条数不多的表用 `match.match_ids`，`content` 正文拼音，`pinyin` 人名。
+关键词和拼音的几个模块是纯函数，不装插件也能直接引用：`terms` 切词，`match` 匹配和打分，条数不多的表用 `match.match_ids`，`match.pattern` 给的正则只能交给 PostgreSQL，在 Python 里比对用 `match.sounds`，`content` 正文拼音，`pinyin` 人名。
 
 ## 依赖
 
@@ -96,7 +98,7 @@ class Notes(Plugin):
 
 | 接口 | 谁能调 | 做什么 |
 |---|---|---|
-| `GET /search/find` | 登录 | 参数 `q`、`kinds`、`limit`，返回 `{q, names, items}`。`names` 是有哪些种类 |
+| `GET /search/find` | 登录 | 参数 `q`、`kinds`、`limit`，返回 `{q, names, items}`。`names` 是有哪些种类，每个登录的人都看得到全部种类的名字 |
 | `GET /search/similar` | 登录 | 按意思搜，参数 `q`、`limit`，返回 `{q, state, groups}` |
 
 登记了 `vectors` 又交给节点算的，另有两个节点用的，见下。
@@ -114,7 +116,7 @@ class Articles(VectorSource):
 search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Models()))
 ```
 
-**谁来算**：`LocalEmbedder` 在本机算，要 `pip install 'eavekit-search[local]'`，会装上 torch，第一次用要下载模型。不给就交给节点：站点要有 `machine` 能力，节点来领活，服务只能跑一个进程。
+**谁来算**：`LocalEmbedder` 在本机算，要 `pip install 'eavekit-search[local]'`，会装上 torch，第一次用要下载模型。不给就交给节点：站点要有 `machine` 能力，节点来领活，服务只能跑一个进程，问题的原文会发给节点。
 
 - `POST /worker/embed/next`：节点长轮询领一个问题。功能关着时回 `on` 为假，节点不用装模型。
 - `POST /worker/embed/answer`：节点交回向量，算不了时交错误。
@@ -140,6 +142,7 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 |---|---|---|
 | `search_docs` | 每份内容的标题、切好的词。不存正文 | 有，标题和词看得出内容 |
 | `search_todo` | 等着整理的编号 | 没有 |
+| `search_hidden` | 说过不许再查到的编号 | 没有 |
 | `search_vectors` | 向量，和它对应原文的哪一段。不存原文 | 有，向量能推出大意 |
 | `search_indexed` | 每份内容算过没有、用的哪个模型、内容的指纹 | 没有 |
 
@@ -151,8 +154,8 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 
 ## 停用和移除
 
-- **从清单里去掉**：查不了了，别的插件照常。表留着。再装回来时，写了 `every` 的内容会补上新加的、去掉删了的；停用期间**改过**的看不出来，跑一次 `search reindex` 全部重新整理。
-- **彻底删除**：删上面四张表，不影响原文。
+- **从清单里去掉**：查不了了，别的插件照常。表留着。再装回来时，写了 `every` 的内容会补上新加的、去掉删了的；停用期间**改过**的看不出来，跑一次 `search reindex` 全部重新整理。没跑之前，改掉的旧字还能对上，查的人只会看到现在的内容。
+- **彻底删除**：删上面五张表，不影响原文。
 
 ## 没验证的
 
@@ -160,6 +163,15 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 - 按意思搜的门槛只用几百个文件、十几个词试过，换了资料要重看。
 
 ## 升级记录
+
+### 0.1.1
+
+- 修好：标题是一长串重复的字时，一句查询能让后台停几秒到更久。`match` 里打分的函数也一样修了。
+- 修好：`forget` 过、内容还在的，下次整理又收了进来。
+- 修好：刚删掉的字，整理之前还能对上。
+- 一份内容取不出来，只丢这一份，不再让这一类都查不到。登记写错的，日志里说是哪个插件，别的照常。
+
+多一张表 `search_hidden`，启动时自己建。能直接退回 0.1.0，退回以后上面几条也回去了。
 
 ### 0.1.0
 

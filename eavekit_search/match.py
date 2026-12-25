@@ -118,7 +118,9 @@ def usable(token: str) -> bool:
 
 @lru_cache(maxsize=2048)  # 给一批对象打分时，同一个词要用上千次
 def pattern(token: str, gaps: bool = False) -> str | None:
-    """查询词 → name_py 上的正则；gaps=True 时允许跳字（只对 4 个字或字母以上的词）。不值得匹配时返回 None。"""
+    """查询词 → name_py 上的正则；gaps=True 时允许跳字（只对 4 个字或字母以上的词）。不值得匹配时返回 None。
+
+    只给 PostgreSQL 用。Python 的 re 遇到一串重复的字会反复回退，几秒都算不完，在 Python 里比对用 sounds。"""
     if not usable(token):
         return None
     us = _units(token)
@@ -143,6 +145,43 @@ def pattern(token: str, gaps: bool = False) -> str | None:
             s += f"(?:{ch}|[a-z0-9]*>{gap}<.{ch})"
         parts.append(s + "[a-z0-9]*>")
     return gap.join(parts) if parts else None
+
+
+_CELL = re.compile(r"<(.)([a-z0-9]*)>")
+
+
+@lru_cache(maxsize=2048)
+def _steps(token: str) -> tuple[tuple[str, str, bool], ...]:
+    """查询词 → 一步一步的 (字, 拼音, 是不是新起一个字)；字母的字是空的。和 pattern 一样最多看 MAX_UNITS 个。"""
+    out: list[tuple[str, str, bool]] = []
+    for kind, v, py in _units(token):
+        out += [(v, py, True)] if kind == "han" else [("", c, i == 0) for i, c in enumerate(v)]
+    return tuple(out[:MAX_UNITS])
+
+
+def sounds(token: str, py: str, gaps: bool = False) -> bool:
+    """py 是 encode() 编好的，结果和用 pattern 的正则去找一样。
+
+    逐步往前推，记着每一步能停在哪些地方，所以最多花「步数 × 字数」这么久，不会反复回退。"""
+    if not usable(token):
+        return False
+    steps = _steps(token)
+    skip = 3 if gaps and _size(_units(token)) >= 4 else 0
+    return any(_walk(steps, _CELL.findall(part), skip) for part in py.split(" ") if part)
+
+
+def _walk(steps: tuple[tuple[str, str, bool], ...], cells: list[tuple[str, str]], skip: int) -> bool:
+    at: set[tuple[int, int]] = set()  # (第几个字, 它的拼音对上了几个字母)
+    for n, (ch, py, fresh) in enumerate(steps):
+        opens = range(len(cells)) if n == 0 else {j for i, _ in at for j in range(i + 1, min(i + 2 + skip, len(cells)))}
+        if ch:
+            at = {(j, 0) for j in opens if cells[j][0] == ch or py and cells[j][1] == py}
+        else:
+            same = set() if fresh else {(i, k + 1) for i, k in at if cells[i][1][k:k + 1] == py}
+            at = same | {(j, 1) for j in opens if cells[j][1][:1] == py}
+        if not at:
+            return False
+    return True
 
 
 @lru_cache(maxsize=2048)
@@ -195,11 +234,9 @@ def _token_score(tok: str, k: Keys, typo: bool) -> int:
     t = _norm(tok)
     if any(t in p for p in k.plain):
         return EXACT
-    c = pattern(tok)
-    if c and any(re.search(c, s) for s in k.py):
+    if any(sounds(tok, s) for s in k.py):
         return PINYIN
-    g = pattern(tok, gaps=True)
-    if g and g != c and any(re.search(g, s) for s in k.py):
+    if any(sounds(tok, s, gaps=True) for s in k.py):
         return GAPPED
     if typo:
         fp = full_pinyin(tok)

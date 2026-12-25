@@ -165,6 +165,10 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 
 ## 升级记录
 
+### 0.2.2
+
+某一种内容的 `aside` 出错时，记日志、跳过这一种，别的照样挑得出段落。没有升级步骤，能直接退回 0.2.1。
+
 ### 0.2.1
 
 登记内容时能写 `aside`，不指定文件夹挑段落时跳过这些。没有升级步骤，能直接退回 0.2.0。

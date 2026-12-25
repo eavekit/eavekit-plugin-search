@@ -273,3 +273,12 @@ def test_some_are_put_aside(lab, db):
     find = lab.kit.service("search.passages").find
     assert [p.title for p in find(db, Me(1), "太湖")] == ["采样规程"] and [p.title for p in find(db, Me(1), "太湖", folder=7)] == ["素材说明"]
     assert set(titles(lab, db, "太湖")) == {"素材说明", "采样规程"}
+
+
+def test_a_failing_aside_only_loses_its_own(lab, db, monkeypatch, caplog):
+    lab.notes.write(db, "太湖")
+    db.commit()
+    lab.search.tidy(db)
+    monkeypatch.setattr(lab.notes, "aside", lambda db: 1 / 0)
+    find = lab.kit.service("search.passages").find
+    assert find(db, Me(1), "太湖") == [] and "先跳过它" in caplog.text and find(db, Me(1), "太湖", folder=1)[0].title == "太湖"

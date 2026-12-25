@@ -319,11 +319,11 @@ class Passages:
                 except HTTPException as e:  # 没有这个文件夹，或者看不到。别的内容里可能有
                     refused = e
                     continue
-            elif aside := getattr(s, "aside", None):
-                stmt = stmt.where(docs.c.ref.not_in(self.docs.call(p, aside, db)))
             there = True
             try:
                 with db.begin_nested():
+                    if folder is None and (aside := getattr(s, "aside", None)):
+                        stmt = stmt.where(docs.c.ref.not_in(self.docs.call(p, aside, db)))
                     stmt = stmt.where(docs.c.ref.in_(self.docs.call(p, s.visible, db, user)))
                     got = {w: db.scalars(stmt.where(_has(db, [w]))).all() for w in words}
                     total += db.scalar(select(func.count()).select_from(stmt.subquery())) or 0

@@ -20,7 +20,7 @@ class Notes(Plugin):
     metadata = meta
     uses = ("search",)
     kinds = (Kind("note", "便签", "look"),)
-    sources = (Source("note", "便签", "read", "visible", every="every", within="within"),)
+    sources = (Source("note", "便签", "read", "visible", every="every", within="within", aside="aside"),)
     bad = None  # 读到这个编号就出错
 
     def look(self, db, user, ids):
@@ -41,6 +41,9 @@ class Notes(Plugin):
         if folder == 404:
             raise HTTPException(404, "没有这个文件夹")
         return select(notes.c.id).where(notes.c.folder == folder)
+
+    def aside(self, db):
+        return select(notes.c.id).where(notes.c.folder == 7)
 
     def write(self, db, title, body="", owner=1, folder=1, id=None):
         row = {"title": title, "body": body, "owner": owner, "folder": folder}

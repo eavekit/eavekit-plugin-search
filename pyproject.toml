@@ -1,6 +1,6 @@
 [project]
 name = "eavekit-search"
-version = "0.2.0+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+version = "0.2.1+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
 description = "检索：关键词、拼音和按意思搜，只给看得到的"
 readme = "README.md"
 requires-python = ">=3.12"

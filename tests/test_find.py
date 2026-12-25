@@ -263,3 +263,13 @@ def test_a_moment_unreadable_does_not_lift_the_ban(lab, db):
     db.commit()
     lab.search.tidy(db)
     assert db.scalars(select(hidden.c.ref)).all() == []  # 真的没了才清
+
+
+def test_some_are_put_aside(lab, db):
+    lab.notes.write(db, "素材说明", "太湖的标志用在哪里都行。", folder=7)
+    lab.notes.write(db, "采样规程", "太湖采样要带冰盒。")
+    db.commit()
+    lab.search.tidy(db)
+    find = lab.kit.service("search.passages").find
+    assert [p.title for p in find(db, Me(1), "太湖")] == ["采样规程"] and [p.title for p in find(db, Me(1), "太湖", folder=7)] == ["素材说明"]
+    assert set(titles(lab, db, "太湖")) == {"素材说明", "采样规程"}

@@ -32,6 +32,7 @@ class Source:
     open: bool = False  # 能不能给站点以外的程序查，例如 AI。现在还没有对外的接口，先声明着
     every: Callable[[Session], Any] | str | None = None  # 全部编号的查询。写了它，头一次装上检索时会把以前的内容补上
     within: Callable[[Session, Any, int], Any] | str | None = None  # 一个文件夹和它下级里的编号，没有或看不到抛 404 的 Refuse
+    aside: Callable[[Session], Any] | str | None = None  # 不指定文件夹挑段落时先放一边的编号，例如什么都提一句的素材库。搜索框里照样搜得到
 
 
 @dataclass(frozen=True)

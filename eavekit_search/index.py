@@ -319,6 +319,8 @@ class Passages:
                 except HTTPException as e:  # 没有这个文件夹，或者看不到。别的内容里可能有
                     refused = e
                     continue
+            elif aside := getattr(s, "aside", None):
+                stmt = stmt.where(docs.c.ref.not_in(self.docs.call(p, aside, db)))
             there = True
             try:
                 with db.begin_nested():

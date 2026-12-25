@@ -1,8 +1,9 @@
 // 检索插件的前端逻辑。页面和样式由站点自己写，这里只管什么时候请求、换了关键词怎么丢掉旧结果。
 import { computed, ref } from 'vue'
+import { definePlugin } from 'eavekit-web'
 
-// menus 由站点给：检索页是站点自己的页面
-export const searchPlugin = ({ menus = [] } = {}) => ({ name: 'search', protocol: '0.1', menus })
+// blocks 由站点给：检索页是站点自己的页面
+export const searchPlugin = ({ blocks = [] } = {}) => definePlugin({ name: 'search', protocol: '0.1', blocks })
 
 // 只留最后一次的结果。ask(q, signal) 去要，take(结果) 收下，empty() 清空
 function latest(ask, take, empty) {

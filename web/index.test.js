@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict'
-import { register } from 'node:module'
 import { test } from 'node:test'
+import './testing.js'
 
-// 检查时不装 vue，给它一个最小的替身
-const vue = 'data:text/javascript,export const ref = value => ({ value }), computed = get => ({ get value () { return get() } })'
-register(`data:text/javascript,${encodeURIComponent(`export const resolve = (name, at, next) => name === 'vue' ? { url: ${JSON.stringify(vue)}, shortCircuit: true } : next(name, at)`)}`)
 const { searchPlugin, useFind, useSimilar } = await import('./index.js')
 
 const later = () => { let done; const wait = new Promise((ok) => { done = ok }); return { wait, done } }
@@ -31,4 +28,12 @@ test('按意思搜：去掉已经列过的，出错不打扰', async () => {
   await it.run('湖边')
   assert.deepEqual([it.state.value, it.groups.value], ['error', {}])
   assert.equal(searchPlugin().name, 'search')
+})
+
+test('真的框架收得下，页面的地址没变', async () => {
+  const { createKit } = await import('eavekit-web')
+  const page = { id: 'page', path: '/here', title: '这一页', component: {}, fits: ['page'] }
+  const [block] = createKit({ host: {}, plugins: [searchPlugin({ blocks: [page] })], strict: true }).blocks
+  assert.deepEqual([block.key, block.at], ['search:/here', ['page']])
+  assert.deepEqual(createKit({ host: {}, plugins: [searchPlugin()], strict: true }).blocks, [])
 })

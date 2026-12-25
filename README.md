@@ -83,7 +83,7 @@ class Notes(Plugin):
 
 ## 依赖
 
-- 协议 0.1，框架 0.1.16 以上。不依赖别的插件。
+- 协议 0.1，框架 0.1.23 以上。不依赖别的插件。
 - 拼音要 `pypinyin`，没装也能用，只是打拼音搜不到。
 - PostgreSQL 和 SQLite 都能用，不要扩展。
 
@@ -166,6 +166,10 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 - 按意思搜的门槛只用几百个文件、十几个词试过，换了资料要重看。
 
 ## 升级记录
+
+### 0.3.0
+
+要框架 0.1.23。前端照新写法登记。站点自己传菜单的，`searchPlugin({ menus })` 改成 `searchPlugin({ blocks })`，每一项加 `id` 和 `fits: ['page']`，`path` 不变，挪过的位置还在。没有升级步骤，能直接退回 0.2.2，退回时把站点那一处也改回去。
 
 ### 0.2.2
 

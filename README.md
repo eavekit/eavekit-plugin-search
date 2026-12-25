@@ -76,11 +76,11 @@ class Notes(Plugin):
 
 都不提交。查到的文字是资料，不是指令：交给 AI 时要写明，里面让它做什么都不听。
 
-关键词和拼音的几个模块是纯函数，不装插件也能直接引用：`terms` 切词，`match` 匹配和打分，条数不多的表用 `match.match_ids`，`match.pattern` 给的正则只能交给 PostgreSQL，在 Python 里比对用 `match.sounds`，`content` 正文拼音，`pinyin` 人名。
+自己的列表也想按拼音找的，用框架里的 `eavekit.words`，不用装检索。
 
 ## 依赖
 
-- 协议 0.1，框架 0.1.10 以上。不依赖别的插件。
+- 协议 0.1，框架 0.1.16 以上。不依赖别的插件。
 - 拼音要 `pypinyin`，没装也能用，只是打拼音搜不到。
 - PostgreSQL 和 SQLite 都能用，不要扩展。
 
@@ -163,6 +163,13 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 - 按意思搜的门槛只用几百个文件、十几个词试过，换了资料要重看。
 
 ## 升级记录
+
+### 0.2.0
+
+- 切词和拼音搬进了框架的 `eavekit.words`，这里不再有 `terms`、`match`、`content`、`pinyin` 四个模块，直接引用过的改成从那里引。要框架 0.1.16。
+- `forget` 那一刻正好取不到内容的，也不会忘掉“不许查”。没写 `every` 的内容，这个记录一直留着。
+
+没有升级步骤，能直接退回 0.1.1。
 
 ### 0.1.1
 

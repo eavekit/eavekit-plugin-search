@@ -1,18 +1,17 @@
 """别的插件登记的内容：建索引、按权限找、挑段落。"""
 
-import random
-import re
 import time
 
 import pytest
 from conftest import notes
 from eavekit import Kit, check
 from eavekit.testing import Me
+from eavekit.words import match
 from fastapi import HTTPException
 from sqlalchemy import insert, select, update
 
-from eavekit_search import SearchPlugin, match
-from eavekit_search.index import _words, docs, todo
+from eavekit_search import SearchPlugin
+from eavekit_search.index import _words, docs, hidden, todo
 
 
 def titles(lab, db, q, user=1, **more):
@@ -177,22 +176,6 @@ def test_it_works_alone(lab):
     assert Kit(lab.site, [SearchPlugin()]).router()
 
 
-def test_walking_gives_the_same_as_the_pattern():
-    """按字往前推的，和给 PostgreSQL 的正则结果一样。"""
-    r = random.Random(7)
-    letters, titles = "太湖采样安按昂an1", ["".join(r.choices("太湖采样安按昂岸a1n ，", k=r.randrange(1, 9))) for _ in range(150)]
-    seen = {True: 0, False: 0}
-    for _ in range(150):
-        q = "".join(r.choices(letters + "taihucg", k=r.randrange(1, 8)))
-        for title in titles:
-            py = match.encode(title)[0]
-            for gaps in (False, True):
-                want = bool((p := match.pattern(q, gaps)) and re.search(p, py))
-                assert match.sounds(q, py, gaps) is want, (q, title, gaps)
-                seen[want] += 1
-    assert min(seen.values()) > 100
-
-
 @pytest.mark.parametrize("title,q", [
     ("a " * 100, "a" * 10 + "b"), ("1" * 200, "1" * 16 + "x"), ("啊" * 200, "a" * 23 + "b"), ("安昂" * 100, "ang" * 7 + "x"),
     ("啊" * 200, "啊" * 20 + "哦"),
@@ -261,3 +244,22 @@ def test_a_folder_seen_by_one_kind_is_enough(lab, db):
     with pytest.raises(HTTPException):
         lab.kit.service("search.passages").find(db, Me(1), "太湖", folder=404)
     assert lab.kit.service("search.passages").find(db, Me(1), "太湖", folder=9) == []
+
+
+def test_a_moment_unreadable_does_not_lift_the_ban(lab, db):
+    a = lab.notes.write(db, "太湖口令")
+    db.commit()
+    lab.search.tidy(db)
+    lab.kit.service("search").forget(db, "note", [a])
+    db.commit()
+    read, lab.notes.read = lab.notes.read, lambda db, ids: {}
+    lab.search.tidy(db)
+    lab.notes.read = read
+    lab.search.docs.refill(db, everything=True)
+    db.commit()
+    lab.search.tidy(db)
+    assert titles(lab, db, "太湖") == [] and db.scalars(select(hidden.c.ref)).all() == [a]
+    lab.notes.drop(db, a)
+    db.commit()
+    lab.search.tidy(db)
+    assert db.scalars(select(hidden.c.ref)).all() == []  # 真的没了才清

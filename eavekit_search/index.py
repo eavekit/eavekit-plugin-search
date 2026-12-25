@@ -9,12 +9,12 @@ import re
 from collections.abc import Collection, Iterable, Iterator
 from typing import Any
 
+from eavekit.words import content, match, terms
 from fastapi import HTTPException
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Index, Integer, String, Table, Text, and_, case, cast, delete, func, insert, or_, select, true
+from sqlalchemy import BigInteger, Column, DateTime, Index, Integer, String, Table, Text, and_, case, cast, delete, func, insert, or_, select, true
 from sqlalchemy.dialects.postgresql import TSQUERY, TSVECTOR
 from sqlalchemy.orm import Session
 
-from . import content, match, terms
 from .api import Found, Passage, Source
 from .store import metadata
 
@@ -29,7 +29,7 @@ docs = Table(
     Column("kind", String(64), primary_key=True),
     Column("ref", BigInteger, primary_key=True, autoincrement=False),
     Column("title", String(500), nullable=False),  # 转成小写的，排序用
-    Column("title_py", Text, nullable=False),  # 标题的拼音，写法见 match.py
+    Column("title_py", Text, nullable=False),  # 标题的拼音，写法见 eavekit.words.match
     Column("terms", Text().with_variant(TSVECTOR(), "postgresql"), nullable=False),  # 切好的词，前后都有空格
     Column("at", DateTime(timezone=True)),
     Index("ix_search_docs_terms", "terms", postgresql_using="gin").ddl_if(dialect="postgresql"),
@@ -69,23 +69,12 @@ def _has(db: Session, words: Iterable[str]) -> Any:
     return and_(true(), *(docs.c.terms.like(f"% {w} %") for w in words))
 
 
-def _sounds(db: Session, token: str) -> Any:
-    """标题的拼音对不对得上，能跳字。SQLite 自己没有正则，Python 的又会卡住，所以换成 match.sounds。"""
-    if db.get_bind().dialect.name == "postgresql":
-        return docs.c.title_py.regexp_match(match.pattern(token, gaps=True))
-    here = db.connection()
-    if not here.info.get("eavekit_sounds"):
-        here.connection.driver_connection.create_function("eavekit_sounds", 2, lambda q, py: match.sounds(q, py, gaps=True), deterministic=True)
-        here.info["eavekit_sounds"] = True
-    return func.eavekit_sounds(token, docs.c.title_py, type_=Boolean)
-
-
 def _points(tokens: Iterable[str], x: Any) -> int:
     """拿现在的样子再对一遍，规则和 _ways 一样。有一个词对不上就是 0。
 
     在请求里算，所以长正文不转拼音，只靠正文拼音对上的，等整理完再给。"""
-    title, py, total = match._norm(x.title), match.encode((x.title or "")[:500])[0], 0
-    text = f"{title} {match._norm(x.body)}"
+    title, py, total = match.plain(x.title), match.encode((x.title or "")[:500])[0], 0
+    text = f"{title} {match.plain(x.body)}"
     spelt = set(content.content_terms(text).split()) if len(text) < 20_000 else set()
     for t in tokens:
         words, spelled = [w for w in terms.query_terms(t) if len(w) <= MAX_WORD], content.content_query(t)
@@ -94,19 +83,19 @@ def _points(tokens: Iterable[str], x: Any) -> int:
             if words or spelled or match.usable(t):
                 return 0
             continue
-        total += 4 if match._norm(t).strip() in title else 3 if sound else 1
+        total += 4 if match.plain(t).strip() in title else 3 if sound else 1
     return total
 
 
 def _ways(db: Session, token: str) -> tuple[Any, Any] | None:
     """一个词怎么算命中，和命中了值几分：标题里有原字的最靠前，再是标题的拼音，最后是正文。"""
-    ways, plain = [], match._norm(token).strip()
+    ways, plain = [], match.plain(token).strip()
     title = docs.c.title.contains(plain, autoescape=True)
     if words := [w for w in terms.query_terms(token) if len(w) <= MAX_WORD]:
         ways.append(_has(db, words))
     if spelled := content.content_query(token):
         ways.append(_has(db, spelled))
-    sound = _sounds(db, token) if match.usable(token) else None
+    sound = match.sounds_like(db, docs.c.title_py, token, gaps=True)
     if sound is not None:
         ways.append(sound)
     if not ways:
@@ -236,13 +225,14 @@ class Docs:
     def _take(self, db: Session, kind: str, p: Any, s: Source, ids: set[int]) -> None:
         got = self.call(p, s.read, db, ids)
         db.execute(delete(docs).where(docs.c.kind == kind, docs.c.ref.in_(ids)))
-        self._each(db, delete(hidden), hidden, kind, ids - got.keys())
+        if (gone := ids - got.keys()) and getattr(s, "every", None):  # 只是一时取不到的不算没了，不许查的记录要留着
+            self._each(db, delete(hidden), hidden, kind, gone - set(db.scalars(self.call(p, s.every, db))))
         no = set(db.scalars(select(hidden.c.ref).where(hidden.c.kind == kind, hidden.c.ref.in_(ids))))
         rows = []
         for i, x in got.items():
             if i in ids - no:
                 title, body = (x.title or "").replace("\0", ""), x.body or ""
-                rows.append({"kind": kind, "ref": i, "title": match._norm(title)[:500], "title_py": match.encode(title[:500])[0], "terms": _words(title, body), "at": x.at})
+                rows.append({"kind": kind, "ref": i, "title": match.plain(title)[:500], "title_py": match.encode(title[:500])[0], "terms": _words(title, body), "at": x.at})
         if rows:
             db.execute(insert(docs), rows)
 
@@ -361,11 +351,11 @@ class Passages:
 
     @staticmethod
     def _best(kind: str, i: int, x: Any, link: str, weight: dict[str, float]) -> list[tuple[float, Passage]]:
-        name = match._norm(x.title)
+        name = match.plain(x.title)
         bonus = sum(v for w, v in weight.items() if w in name)  # 标题对得上的，里面的段落更可信
         got = []
         for text in list(_pieces(x.body or "")) or [x.title]:
-            low = match._norm(text)
+            low = match.plain(text)
             v = sum(v * (1 + 0.1 * min(low.count(w) - 1, 5)) for w, v in weight.items() if w in low)
             if v or bonus:
                 got.append((v + 0.5 * bonus, Passage(kind, i, x.title, text, link, getattr(x, "extra", None) or {})))

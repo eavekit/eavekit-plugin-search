@@ -1,7 +1,7 @@
 """检索插件。
 
 - 别的插件登记 Source，这里建索引、按权限找，见 index.py 和 api.py。能力是 search 和 search.passages。
-- 关键词和拼音：terms 切词，match 匹配规则，content 正文拼音，pinyin 人名。都是纯函数，直接 import 用。
+- 关键词和拼音用框架的 eavekit.words。
 - 按意思搜：文字和图片变成向量存在自己的表里，问题也变成向量，找最近的。
   搜什么由站点登记的 VectorSource 决定，看不看得到、结果长什么样都由它说了算。
 """
@@ -87,7 +87,7 @@ class SearchPlugin(Plugin):
     name = "search"
     title = "检索"
     protocol = "0.1"
-    version = "0.1.1"
+    version = "0.2.0"
     project = "eavekit/eavekit-plugin-search"
     provides = ("search", "search.passages")
     metadata = store.metadata

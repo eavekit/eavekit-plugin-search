@@ -85,7 +85,7 @@ class Notes(Plugin):
 
 - 协议 0.1，框架 0.1.23 以上。不依赖别的插件。
 - 拼音要 `pypinyin`，没装也能用，只是打拼音搜不到。
-- PostgreSQL 和 SQLite 都能用，不要扩展。
+- SQLite、PostgreSQL、MySQL、MariaDB 都能用，不要扩展。
 
 ## 设置
 
@@ -166,6 +166,12 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 - 按意思搜的门槛只用几百个文件、十几个词试过，换了资料要重看。
 
 ## 升级记录
+
+### 0.3.1
+
+MySQL、MariaDB 也能用了，以前按拼音找会出错。别的没有变。这两种数据库没有用全文索引，也没有按位比较，内容几万条以后会比 PostgreSQL 慢。
+
+要框架 0.1.25。没有升级步骤，能直接退回 0.3.0。
 
 ### 0.3.0
 

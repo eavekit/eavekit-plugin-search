@@ -253,7 +253,7 @@ class Docs:
                 with db.begin_nested():
                     stmt = stmt.where(docs.c.ref.in_(self.call(p, s.visible, db, user)))
                     # 多取几份：刚删掉还没整理的，下面会去掉
-                    rows = db.execute(stmt.order_by(points.desc(), docs.c.at.desc().nulls_last(), docs.c.ref.desc()).limit(limit + 10)).all()
+                    rows = db.execute(stmt.order_by(points.desc(), docs.c.at.is_(None), docs.c.at.desc(), docs.c.ref.desc()).limit(limit + 10)).all()
             except Exception:
                 log.exception("在 %s 里查时出错，先跳过它", kind)
                 continue

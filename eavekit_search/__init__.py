@@ -88,7 +88,7 @@ class SearchPlugin(Plugin):
     title = "检索"
     tags = ("内容", "工具")
     protocol = "0.1"
-    version = "0.3.0"
+    version = "0.3.1"
     project = "eavekit/eavekit-plugin-search"
     provides = ("search", "search.passages")
     metadata = store.metadata

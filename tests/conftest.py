@@ -2,12 +2,13 @@ import pytest
 from eavekit import Kind, Plugin, Shown, testing
 from fastapi import HTTPException
 from sqlalchemy import Boolean, Column, Integer, MetaData, String, Table, delete, insert, select, update
+from sqlalchemy import Text as LongText
 
 from eavekit_search import SearchPlugin
 from eavekit_search.api import Source, Text
 
 meta = MetaData()
-notes = Table("notes_items", meta, Column("id", Integer, primary_key=True), Column("title", String(200)), Column("body", String), Column("owner", Integer),
+notes = Table("notes_items", meta, Column("id", Integer, primary_key=True), Column("title", String(200)), Column("body", LongText), Column("owner", Integer),
               Column("folder", Integer), Column("draft", Boolean, default=False))
 
 

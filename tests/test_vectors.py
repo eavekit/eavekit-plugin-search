@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
-from eavekit import Host, Kit
+from eavekit import Host, Kit, fit
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -46,7 +46,7 @@ def test_pick_and_fuse():
 
 
 def test_store():
-    eng = create_engine(os.environ.get("EAVEKIT_TEST_DB", "sqlite://"))
+    eng = fit(create_engine(os.environ.get("EAVEKIT_TEST_DB", "sqlite://")))
     store.metadata.drop_all(eng)
     store.metadata.create_all(eng)
     with Session(eng) as db:
@@ -63,8 +63,8 @@ def test_store():
 
 def test_search_needs_one_connection_and_none_while_waiting():
     """站点的连接很少：一次检索最多占一个，等节点算向量时一个也不占。"""
-    eng = create_engine(os.environ.get("EAVEKIT_TEST_DB", "sqlite:///file:one?mode=memory&cache=shared&uri=true"),
-                        poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=1)
+    eng = fit(create_engine(os.environ.get("EAVEKIT_TEST_DB", "sqlite:///file:one?mode=memory&cache=shared&uri=true"),
+                            poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=1))
 
     class Site(Host):
         def engine(self):

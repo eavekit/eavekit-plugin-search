@@ -4,6 +4,8 @@ version = "0.3.1+eave"  # 发版改这里、插件类里的 version、web/packag
 description = "检索：关键词、拼音和按意思搜，只给看得到的"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = ["eavekit>=0.1.25,<0.2"]
 
 [project.optional-dependencies]

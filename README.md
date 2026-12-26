@@ -2,13 +2,13 @@
 
 # 检索
 
-在一个框里找遍站点的内容，打字、打拼音、打首字母都行，只给这个人看得到的。
+全站搜索，支持关键词、拼音和语义搜索，结果遵循访问权限。拼音全拼和首字母都能搜到。
 
 ## 做什么
 
 - **一个框搜全部**：每个插件登记自己的内容，检索建索引、按权限找。原字、全拼、首字母、混着打都能命中。
 - **给问答挑原文**：按一句问话挑出最相关的几段，给「拿资料回答问题」的插件用。
-- **按意思搜**（可选）：文字和图片变成向量，说法不一样也能找到。要站点自己算好向量交进来。
+- **语义搜索**（可选）：文字和图片变成向量，说法不一样也能找到。要站点自己算好向量交进来。
 
 不做的：不带现成的搜索页；不抓外面的网页；没有给 AI 等外部程序的接口。
 
@@ -30,7 +30,7 @@ kit = Kit(Site(), [SearchPlugin(), Notes()])
 | 参数 | 作用 |
 |---|---|
 | `sources` | 站点自己的内容，写法和插件的一样 |
-| `vectors` | 能按意思搜的几类，每类一个 `VectorSource`，见下面「按意思搜」 |
+| `vectors` | 能语义搜索的几类，每类一个 `VectorSource`，见下面「语义搜索」 |
 | `embedder` | 问题的向量谁来算，只在写了 `vectors` 时有用 |
 | `text_model`、`image_model` | 换模型。换了以后旧向量不再使用，要全部重算，门槛也要重新看 |
 
@@ -91,7 +91,7 @@ class Notes(Plugin):
 
 | 键 | 名字 | 默认 | 说明 |
 |---|---|---|---|
-| `semantic_search` | 按意思搜 | 开 | 关掉后只剩关键词和拼音，算好的向量留着。没有登记 `vectors` 的站点不起作用 |
+| `semantic_search` | 语义搜索 | 开 | 关掉后只剩关键词和拼音，算好的向量留着。没有登记 `vectors` 的站点不起作用 |
 
 ## 权限
 
@@ -102,11 +102,11 @@ class Notes(Plugin):
 | 接口 | 谁能调 | 做什么 |
 |---|---|---|
 | `GET /search/find` | 登录 | 参数 `q`、`kinds`、`limit`，返回 `{q, names, items}`。`names` 是有哪些种类，每个登录的人都看得到全部种类的名字 |
-| `GET /search/similar` | 登录 | 按意思搜，参数 `q`、`limit`，返回 `{q, state, groups}` |
+| `GET /search/similar` | 登录 | 语义搜索，参数 `q`、`limit`，返回 `{q, state, groups}` |
 
 登记了 `vectors` 又交给节点算的，另有两个节点用的，见下。
 
-## 按意思搜
+## 语义搜索
 
 ```python
 class Articles(VectorSource):
@@ -153,7 +153,7 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 
 ## 前端
 
-`eavekit-search-web` 只有逻辑，没有页面和样式。`useFind(host)` 按关键词搜，`useSimilar(host)` 按意思搜，都给出 `run(关键词)`、`clear()` 和 `state`。换了关键词会丢掉旧结果，出错时结果是空的。
+`eavekit-search-web` 只有逻辑，没有页面和样式。`useFind(host)` 按关键词搜，`useSimilar(host)` 语义搜索，都给出 `run(关键词)`、`clear()` 和 `state`。换了关键词会丢掉旧结果，出错时结果是空的。
 
 ## 停用和移除
 
@@ -163,9 +163,15 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 ## 没验证的
 
 - 数据到几万份以上时的速度没测过。标题的拼音是逐条比的，内容越多越慢。
-- 按意思搜的门槛只用几百个文件、十几个词试过，换了资料要重看。
+- 语义搜索的门槛只用几百个文件、十几个词试过，换了资料要重看。
 
 ## 升级记录
+
+### 0.3.2
+
+后台的按钮、提示、报错和设置名换成软件里通行的说法，例如“按意思搜”改成“语义搜索”。设置的键、存着的值和接口都没有变，不用重新填。
+
+最低要求没有变，没有升级步骤，能直接退回 0.3.1。
 
 ### 0.3.1
 

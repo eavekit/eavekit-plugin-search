@@ -1,7 +1,7 @@
 [project]
 name = "eavekit-search"
-version = "0.3.1+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
-description = "检索：关键词、拼音和按意思搜，只给看得到的"
+version = "0.3.2+eave"  # 发版改这里、插件类里的 version、web/package.json 和升级记录，测试会核对四处一样
+description = "全站搜索，支持关键词、拼音和语义搜索，结果遵循访问权限"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"

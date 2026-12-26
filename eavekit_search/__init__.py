@@ -2,7 +2,7 @@
 
 - 别的插件登记 Source，这里建索引、按权限找，见 index.py 和 api.py。能力是 search 和 search.passages。
 - 关键词和拼音用框架的 eavekit.words。
-- 按意思搜：文字和图片变成向量存在自己的表里，问题也变成向量，找最近的。
+- 语义搜索：文字和图片变成向量存在自己的表里，问题也变成向量，找最近的。
   搜什么由站点登记的 VectorSource 决定，看不看得到、结果长什么样都由它说了算。
 """
 
@@ -45,7 +45,7 @@ _HAN = re.compile(r"[㐀-䶿一-鿿]")
 
 @dataclass
 class VectorSource:
-    """一类能按意思搜的东西，例如文档、照片。站点继承它，写好 visible 和 present。向量由站点算好交进来。"""
+    """一类能语义搜索的东西，例如文档、照片。站点继承它，写好 visible 和 present。向量由站点算好交进来。"""
 
     name: str
     # 用哪几种向量找：text 比文字，image 比图片。都写时两边的结果按名次合在一起
@@ -82,17 +82,17 @@ class SearchPlugin(Plugin):
     """参数都可以不给，这时只有关键词和拼音。
 
     sources 是站点自己的内容，插件的内容写在它们自己的 sources 里。
-    vectors 是能按意思搜的几类；embedder 不给时交给显卡节点算，站点要有 machine 能力，给 LocalEmbedder 就在本机算。"""
+    vectors 是能语义搜索的几类；embedder 不给时交给显卡节点算，站点要有 machine 能力，给 LocalEmbedder 就在本机算。"""
 
     name = "search"
     title = "检索"
     tags = ("内容", "工具")
     protocol = "0.1"
-    version = "0.3.1"
+    version = "0.3.2"
     project = "eavekit/eavekit-plugin-search"
     provides = ("search", "search.passages")
     metadata = store.metadata
-    settings = (Setting("semantic_search", "按意思搜", True, "关掉后只剩关键词和拼音检索"),)
+    settings = (Setting("semantic_search", "语义搜索", True, "关闭后仅支持关键词和拼音搜索"),)
     tasks = (Task("search.tidy", "tidy"),)
     commands = (Command("reindex", "全部内容重新整理一遍，在后台慢慢做", "reindex"),)
 
@@ -123,9 +123,9 @@ class SearchPlugin(Plugin):
         with self.kit.host.session() as db:
             n = self.docs.refill(db, everything=True)
             db.commit()
-        print(f"排上了 {n} 份，后台每分钟整理一次")
+        print(f"已加入 {n} 项，后台每分钟处理一次")
 
-    # ---------------- 按意思搜：建索引，站点调用 ----------------
+    # ---------------- 语义搜索：建索引，站点调用 ----------------
 
     @property
     def models_key(self) -> str:
@@ -166,10 +166,10 @@ class SearchPlugin(Plugin):
         t = store.indexed.c
         return ~select(t.ref).where(t.source == source, t.ref == ref_column, t.models == self.models_key).exists()
 
-    # ---------------- 按意思搜：查 ----------------
+    # ---------------- 语义搜索：查 ----------------
 
     def search(self, db: Session, user: Any, q: str, limit: int) -> dict[str, Any]:
-        """state：ok 搜了；offline 现在没有显卡节点能算；off 设置里关了；skip 这种词不适合按意思搜，例如拼音缩写。"""
+        """state：ok 搜了；offline 现在没有显卡节点能算；off 设置里关了；skip 这种词不适合语义搜索，例如拼音缩写。"""
         q = " ".join(q.split())
         out: dict[str, Any] = {"q": q, "state": "ok", "groups": {}}
         sources = [s for s in self.vectors if s.allowed(user)]
@@ -204,7 +204,7 @@ class SearchPlugin(Plugin):
             got = self.docs.find(db, user, q, set(kinds.split(",")) if kinds else None, limit)
             return {"q": q, "names": {k: s.name for k, (_, s) in self.docs.sources().items()}, "items": got}
 
-        @api.get("/similar", summary="按意思搜")
+        @api.get("/similar", summary="语义搜索")
         def similar(q: str = Query(..., min_length=1, max_length=100), limit: int = Query(12, ge=1, le=60),
                     user: Any = host.user(), db: Session = host.db()):
             """和关键词检索分开：关键词先出来，这个算好了再补在后面，算不了也不影响前面的。"""

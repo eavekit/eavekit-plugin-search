@@ -122,7 +122,7 @@ def test_reindex(lab, db, capsys):
     db.commit()
     db.close()
     lab.search.reindex(None)
-    assert "1 份" in capsys.readouterr().out
+    assert "1 项" in capsys.readouterr().out
     lab.search.tidy(db)
     assert db.scalar(select(docs.c.title_py).where(docs.c.ref == a)).startswith("<太tai>")
 

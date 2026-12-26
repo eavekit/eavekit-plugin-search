@@ -19,7 +19,7 @@ test('换了关键词，旧结果来晚了也不要', async () => {
   assert.deepEqual([it.items.value, it.state.value], [[], 'idle'])
 })
 
-test('按意思搜：去掉已经列过的，出错不打扰', async () => {
+test('语义搜索：去掉已经列过的，出错不打扰', async () => {
   let fail = false
   const it = useSimilar({ api: { get: async () => { if (fail) throw new Error('断了'); return { state: 'ok', groups: { docs: [{ id: 1 }, { id: 2 }] } } } } })
   await it.run('湖边')

@@ -215,3 +215,5 @@ pip install vendor/*.whl
 pip install --find-links vendor -e '.[dev]'
 pytest && (cd web && node --test)
 ```
+
+许可证：[Apache-2.0](LICENSE)。

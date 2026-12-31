@@ -174,7 +174,7 @@ search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Mod
 
 ## 升级记录
 
-### 0.3.2
+### 0.3.3
 
 各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 

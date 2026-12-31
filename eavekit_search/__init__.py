@@ -88,13 +88,13 @@ class SearchPlugin(Plugin):
     title = "检索"
     tags = ("内容", "工具")
     protocol = "0.1"
-    version = "0.3.2"
+    version = "0.3.3"
     project = "eavekit/eavekit-plugin-search"
     provides = ("search", "search.passages")
     metadata = store.metadata
     settings = (Setting("semantic_search", "语义搜索", True, "关闭后仅支持关键词和拼音搜索"),)
     tasks = (Task("search.tidy", "tidy"),)
-    commands = (Command("reindex", "全部内容重新整理一遍，在后台慢慢做", "reindex"),)
+    commands = (Command("reindex", "重建全部索引，在后台执行", "reindex"),)
 
     def __init__(self, sources: Sequence[Source] = (), vectors: Sequence[VectorSource] = (), embedder: Embedder | None = None,
                  text_model: str = _models.TEXT_MODEL, image_model: str = _models.IMAGE_MODEL) -> None:

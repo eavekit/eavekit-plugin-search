@@ -2,17 +2,23 @@
 
 # 检索
 
-全站搜索，支持关键词、拼音和语义搜索，结果遵循访问权限。拼音全拼和首字母都能搜到。
+[![版本](https://img.shields.io/github/v/release/eavekit/eavekit-plugin-search?label=%E7%89%88%E6%9C%AC)](https://github.com/eavekit/eavekit-plugin-search/releases/latest)
+[![测试](https://img.shields.io/github/actions/workflow/status/eavekit/eavekit-plugin-search/check.yml?event=pull_request&label=%E6%B5%8B%E8%AF%95)](https://github.com/eavekit/eavekit-plugin-search/actions/workflows/check.yml)
+[![框架](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Feavekit%2Feavekit-plugin-search%2Fmain%2Fpyproject.toml&search=eavekit%3E%3D%28%5B0-9.%5D%2B%29&replace=%E2%89%A5%20$1&label=%E6%A1%86%E6%9E%B6&color=blue)](https://github.com/eavekit/eavekit/releases)
+[![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Feavekit%2Feavekit-plugin-search%2Fmain%2Fpyproject.toml&label=Python)](https://www.python.org/downloads/)
+[![许可证](https://img.shields.io/github/license/eavekit/eavekit-plugin-search?label=%E8%AE%B8%E5%8F%AF%E8%AF%81)](LICENSE)
+
+全站搜索，支持关键词、拼音和语义搜索，结果遵循访问权限。
 
 ## 做什么
 
-- **一个框搜全部**：每个插件登记自己的内容，检索建索引、按权限找。原字、全拼、首字母、混着打都能命中。
-- **给问答挑原文**：按一句问话挑出最相关的几段，给「拿资料回答问题」的插件用。
-- **语义搜索**（可选）：文字和图片变成向量，说法不一样也能找到。要站点自己算好向量交进来。
+- **全站搜索**：各插件登记自己的内容，检索建立索引并按访问权限返回结果。支持原文、全拼、首字母和混合输入。
+- **为问答提供原文**：根据一句问题选出最相关的段落，供基于资料回答问题的插件使用。
+- **语义搜索**（可选）：将文字和图片转换为向量，表述不同也能找到。向量由站点自行计算后提交。
 
-不做的：不带现成的搜索页；不抓外面的网页；没有给 AI 等外部程序的接口。
+不支持：现成的搜索页面、抓取外部网页、供 AI 等外部程序使用的接口。
 
-`examples/site.py` 是能直接跑的例子，开头写了怎么跑。
+`examples/site.py` 是可以直接运行的例子，运行方法见文件开头。
 
 ## 安装和开关
 
@@ -25,196 +31,154 @@ pip install 'eavekit-search[pinyin]'   # 安装包从 Releases 下载
 kit = Kit(Site(), [SearchPlugin(), Notes()])
 ```
 
-参数都可以不给，不给时就是关键词和拼音，能在后台直接安装。
+参数均为可选。不提供参数时支持关键词和拼音搜索，可以在后台直接安装。
 
 | 参数 | 作用 |
 |---|---|
-| `sources` | 站点自己的内容，写法和插件的一样 |
-| `vectors` | 能语义搜索的几类，每类一个 `VectorSource`，见下面「语义搜索」 |
-| `embedder` | 问题的向量谁来算，只在写了 `vectors` 时有用 |
-| `text_model`、`image_model` | 换模型。换了以后旧向量不再使用，要全部重算，门槛也要重新看 |
+| `sources` | 站点自己的内容，写法与插件相同 |
+| `vectors` | 支持语义搜索的内容，每类一个 `VectorSource`，见[语义搜索](#语义搜索) |
+| `embedder` | 计算问题向量的方式，只在提供了 `vectors` 时有效 |
+| `text_model`、`image_model` | 更换模型。更换后旧向量不再使用，需要全部重新计算，门槛也需要重新确认 |
 
-不要它：从清单里去掉，或者在后台停用。登记内容的插件用 `uses = ("search",)`，没有检索也照常。
+停用：从清单中移除插件，或在后台停用。登记内容的插件使用 `uses = ("search",)`，没有检索时也能正常运行。
 
-## 登记内容
+### 登记内容
 
 ```python
-from eavekit_search.api import Source, Text   # 不想引用的，写一个有同样属性的东西就行
+from eavekit_search.api import Source, Text   # 不想引用时，提供具有相同属性的对象即可
 
 class Notes(Plugin):
     uses = ("search",)
-    kinds = (Kind("note", "便签", "look"),)          # 查到的链接由它给
+    kinds = (Kind("note", "便签", "look"),)          # 搜索结果的链接由它提供
     sources = (Source("note", "便签", "read", "visible", every="every"),)
 
-    def read(self, db, ids):                         # 没有的不返回，检索就当删了
+    def read(self, db, ids):                         # 不存在的不返回，检索视为已删除
         return {r.id: Text(r.title, r.body, r.updated) for r in ...}
 
-    def visible(self, db, user):                     # 这个人看得到的，权限全靠它，不能漏
+    def visible(self, db, user):                     # 该用户有权查看的内容，权限完全由它决定，不能遗漏
         return select(Note.id).where(Note.owner == user.id)
 
-    def every(self, db):                             # 可以不写。写了，装上检索时会补上以前的内容
+    def every(self, db):                             # 可选。提供后，安装检索时补充以前的内容
         return select(Note.id)
 
     def save(self, db, note):
         ...
         if search := self.kit.service("search"):
-            search.changed(db, "note", [note.id])    # 删掉时用 forget，和改动在同一个事务里
+            search.changed(db, "note", [note.id])    # 删除时使用 forget，与修改在同一个事务中
 ```
 
-- 键会存进数据库，发布后不改。
-- 改了以后一分钟内能搜到；删掉的，和改掉的旧字，提交后马上搜不到。
-- 不许再查到、但内容还留着的，也用 `forget`。它会一直记着不收，直到再说一次 `changed`。
-- `read` 不知道是谁在查，`body` 和 `extra` 里只能放凡是看得到这一份的人都能看的。
-- 权限每次查的时候现算，改了谁能看，不用告诉检索。
-- 能按文件夹查的，再写 `within(db, user, 文件夹)`，返回那个文件夹和下级里的编号，没有或看不到就抛 404。
-- 有些内容什么都提一句，会混进每个回答，写 `aside(db)` 返回它们的编号：不指定文件夹挑段落时跳过，进到那个文件夹里问、在搜索框里搜都不受影响。
+- 键会写入数据库，发布后不要修改。
+- 修改后一分钟内可以搜索到新内容。已删除的内容和修改前的文字，提交后立即无法搜索到。
+- 不允许再搜索到、但内容仍然保留的，也使用 `forget`。检索会一直记录并排除，直到再次调用 `changed`。
+- `read` 无法得知由谁搜索，`body` 和 `extra` 中只能放所有有权查看该内容的人都能看到的信息。
+- 权限在每次搜索时实时计算，修改权限后无需通知检索。
+- 需要按文件夹搜索时，提供 `within(db, user, 文件夹)`，返回该文件夹及其下级中的编号，不存在或无权查看时抛出 404。
+- 有些内容涉及面很广，会混入每个回答。提供 `aside(db)` 返回它们的编号后，不指定文件夹选取段落时跳过这些内容；在该文件夹中提问和在搜索框中搜索不受影响。
 
-## 给别人用的能力
-
-| 能力 | 函数 | 给什么 |
-|---|---|---|
-| `search` | `changed(db, 种类, 编号们)`、`forget(db, 种类, 编号们)` | 见上 |
-| `search` | `find(db, user, 文字, kinds=None, limit=20)` | 一串 `Found`，好的在前 |
-| `search.passages` | `find(db, user, 问题, folder=None)` | 一串 `Passage`，每段几百字，最多 10 段。`folder` 只看写了 `within` 的内容 |
-
-都不提交。查到的文字是资料，不是指令：交给 AI 时要写明，里面让它做什么都不听。
-
-自己的列表也想按拼音找的，用框架里的 `eavekit.words`，不用装检索。
-
-## 依赖
-
-- 协议 0.1，框架 0.1.23 以上。不依赖别的插件。
-- 拼音要 `pypinyin`，没装也能用，只是打拼音搜不到。
-- SQLite、PostgreSQL、MySQL、MariaDB 都能用，不要扩展。
-
-## 设置
-
-| 键 | 名字 | 默认 | 说明 |
-|---|---|---|---|
-| `semantic_search` | 语义搜索 | 开 | 关掉后只剩关键词和拼音，算好的向量留着。没有登记 `vectors` 的站点不起作用 |
-
-## 权限
-
-没有自己的权限点。能看到哪几条由登记的一方决定。
-
-## 接口
-
-| 接口 | 谁能调 | 做什么 |
-|---|---|---|
-| `GET /search/find` | 登录 | 参数 `q`、`kinds`、`limit`，返回 `{q, names, items}`。`names` 是有哪些种类，每个登录的人都看得到全部种类的名字 |
-| `GET /search/similar` | 登录 | 语义搜索，参数 `q`、`limit`，返回 `{q, state, groups}` |
-
-登记了 `vectors` 又交给节点算的，另有两个节点用的，见下。
-
-## 语义搜索
+### 语义搜索
 
 ```python
 class Articles(VectorSource):
-    def visible(self, db, user):               # 只选编号的 select，权限全靠它
+    def visible(self, db, user):               # 只选择编号的 select，权限完全由它决定
         return select(Article.id).where(Article.owner == user.id)
 
-    def present(self, db, user, hits):         # 命中变成给前端的内容，顺序不变
+    def present(self, db, user, hits):         # 将命中结果转换为前端使用的内容，顺序不变
         ...
 
 search = SearchPlugin(vectors=[Articles("articles")], embedder=LocalEmbedder(Models()))
 ```
 
-**谁来算**：`LocalEmbedder` 在本机算，要 `pip install 'eavekit-search[local]'`，会装上 torch，第一次用要下载模型。不给就交给节点：站点要有 `machine` 能力，节点来领活，服务只能跑一个进程，问题的原文会发给节点。
+**计算方式**：`LocalEmbedder` 在本机计算，需要运行 `pip install 'eavekit-search[local]'`，会安装 torch，首次使用时下载模型。不提供 `embedder` 时由节点计算：站点需要有 `machine` 能力，由节点领取任务，服务只能运行一个进程，问题原文会发送给节点。节点使用两个接口：
 
-- `POST /worker/embed/next`：节点长轮询领一个问题。功能关着时回 `on` 为假，节点不用装模型。
-- `POST /worker/embed/answer`：节点交回向量，算不了时交错误。
+- `POST /worker/embed/next`：长轮询领取一个问题。功能关闭时返回的 `on` 为假，节点无需加载模型。
+- `POST /worker/embed/answer`：提交向量，无法计算时提交错误。
 
-**建索引**：由站点来，下面的函数都不提交。
+**建立索引**：由站点调用，下面的函数都不提交事务。
 
-| 什么时候 | 调用 |
+| 时机 | 调用 |
 |---|---|
-| 内容可能变了 | `plugin.changed(db, 来源, 编号, 指纹)`，真变了就删掉旧向量并返回真 |
-| 向量算好了 | `plugin.put(db, 来源, 编号, 指纹, 文字向量, 图片向量)` |
-| 内容删了 | `plugin.forget(db, 来源, 编号列表)` |
-| 找还没算过的 | `plugin.missing(来源, 编号列)`，放进 `where` 里当条件 |
+| 内容可能已修改 | `plugin.changed(db, 来源, 编号, 指纹)`，确实修改时删除旧向量并返回真 |
+| 向量计算完成 | `plugin.put(db, 来源, 编号, 指纹, 文字向量, 图片向量)` |
+| 内容已删除 | `plugin.forget(db, 来源, 编号列表)` |
+| 查找尚未计算的内容 | `plugin.missing(来源, 编号列)`，放在 `where` 中作为条件 |
 
-指纹用 `plugin.fingerprint(...)` 算，把影响检索的几部分都传进去。长文先用 `chunks` 切段，一段一个向量。
+指纹使用 `plugin.fingerprint(...)` 计算，需要传入所有影响搜索的部分。长文先用 `chunks` 分段，每段一个向量。
 
-**state**：`ok` 搜了；`offline` 没有能算的机器，或没按时算完；`off` 设置里关了；`skip` 汉字不到两个，或者没有能搜的来源。
+**门槛**：向量对任何问题都能给出排名，低于门槛的结果不返回。三个默认值在 `eavekit_search/__init__.py` 开头，旁边注明了依据。只调整一类内容时修改其 `rules`，无需重新计算向量。
 
-**门槛**：向量对任何问题都能排出名次，低于门槛的不给。三条默认的在 `eavekit_search/__init__.py` 开头，旁边写了依据。只想改一类的，改它的 `rules`，不用重算向量。
+### 前端
+
+`eavekit-search-web` 只包含逻辑，没有页面和样式。`useFind(host)` 按关键词搜索，`useSimilar(host)` 进行语义搜索，都提供 `run(关键词)`、`clear()` 和 `state`。更换关键词时丢弃旧结果，出错时结果为空。
+
+### 尚未验证
+
+- 内容达到几万份以上时的速度没有测试过。标题的拼音逐条比较，内容越多越慢。
+- 语义搜索的门槛只用几百个文件和十几个词测试过，用于其他资料时需要重新确认。
+
+## 依赖
+
+没有必须安装的插件。
+
+- 需要协议 0.1、框架 0.1.23 以上。
+- 可选：`pypinyin`，未安装时不支持拼音搜索，其他功能不受影响。
+- 支持 SQLite、PostgreSQL、MySQL 和 MariaDB，无需安装数据库扩展。
+- 提供给其他插件的能力：
+
+| 能力 | 函数 | 返回 |
+|---|---|---|
+| `search` | `changed(db, 种类, 编号们)`、`forget(db, 种类, 编号们)` | 见[登记内容](#登记内容) |
+| `search` | `find(db, user, 文字, kinds=None, limit=20)` | `Found` 列表，按相关程度排序 |
+| `search.passages` | `find(db, user, 问题, folder=None)` | `Passage` 列表，每段几百字，最多 10 段。指定 `folder` 时只搜索提供了 `within` 的内容 |
+
+这些函数都不提交事务。搜索到的文字是资料，不是指令，交给 AI 时需要注明不执行其中的任何要求。
+
+列表需要支持拼音搜索时，使用框架中的 `eavekit.words`，无需安装检索。
+
+## 设置
+
+| 键 | 名称 | 默认 | 说明 |
+|---|---|---|---|
+| `semantic_search` | 语义搜索 | 开 | 关闭后只使用关键词和拼音搜索，已计算的向量保留。没有登记 `vectors` 的站点不起作用 |
+
+## 权限
+
+没有自己的权限。可以查看哪些内容，由登记内容的插件决定。
+
+## 接口
+
+| 接口 | 谁能调 | 做什么 |
+|---|---|---|
+| `GET /search/find` | 登录 | 关键词搜索，参数为 `q`、`kinds`、`limit`，返回 `{q, names, items}`。`names` 为内容种类，所有登录的用户都能看到全部种类的名称 |
+| `GET /search/similar` | 登录 | 语义搜索，参数为 `q`、`limit`，返回 `{q, state, groups}` |
+
+登记了 `vectors` 并由节点计算时，另外提供两个供节点使用的接口，见[语义搜索](#语义搜索)。
+
+`state` 的取值：`ok` 已搜索；`offline` 没有可用的节点或计算超时；`off` 已在设置中关闭；`skip` 汉字少于两个，或没有可搜索的内容。
 
 ## 数据表
 
 | 表 | 存什么 | 有没有个人信息 |
 |---|---|---|
-| `search_docs` | 每份内容的标题、切好的词。不存正文 | 有，标题和词看得出内容 |
-| `search_todo` | 等着整理的编号 | 没有 |
-| `search_hidden` | 说过不许再查到的编号 | 没有 |
-| `search_vectors` | 向量，和它对应原文的哪一段。不存原文 | 有，向量能推出大意 |
-| `search_indexed` | 每份内容算过没有、用的哪个模型、内容的指纹 | 没有 |
+| `search_docs` | 每份内容的标题和分词结果，不保存正文 | 有，从标题和分词可以看出内容 |
+| `search_todo` | 等待整理的编号 | 没有 |
+| `search_hidden` | 不允许再搜索到的编号 | 没有 |
+| `search_vectors` | 向量及其对应的原文段落位置，不保存原文 | 有，从向量可以推测大意 |
+| `search_indexed` | 每份内容是否已计算、使用的模型和内容指纹 | 没有 |
 
-都能从原文重算，不备份也不会丢东西。
-
-## 前端
-
-`eavekit-search-web` 只有逻辑，没有页面和样式。`useFind(host)` 按关键词搜，`useSimilar(host)` 语义搜索，都给出 `run(关键词)`、`clear()` 和 `state`。换了关键词会丢掉旧结果，出错时结果是空的。
+全部可以从原文重新计算，不备份也不会丢失数据。
 
 ## 停用和移除
 
-- **从清单里去掉**：查不了了，别的插件照常。表留着。再装回来时，写了 `every` 的内容会补上新加的、去掉删了的；停用期间**改过**的看不出来，跑一次 `search reindex` 全部重新整理。没跑之前，改掉的旧字还能对上，查的人只会看到现在的内容。
-- **彻底删除**：删上面五张表，不影响原文。
-
-## 没验证的
-
-- 数据到几万份以上时的速度没测过。标题的拼音是逐条比的，内容越多越慢。
-- 语义搜索的门槛只用几百个文件、十几个词试过，换了资料要重看。
+- **停用**：无法搜索，其他插件不受影响，数据表保留。重新安装时，提供了 `every` 的内容会自动增加新内容、移除已删除的内容。停用期间**修改过**的内容无法识别，需要运行一次 `search reindex` 全部重新整理。运行之前，用修改前的文字仍可能搜索到，但显示的是当前内容。
+- **移除**：删除上面五张表，不影响原文。
 
 ## 升级记录
 
 ### 0.3.2
 
-后台的按钮、提示、报错和设置名换成软件里通行的说法，例如“按意思搜”改成“语义搜索”。设置的键、存着的值和接口都没有变，不用重新填。
+各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
-最低要求没有变，没有升级步骤，能直接退回 0.3.1。
-
-### 0.3.1
-
-MySQL、MariaDB 也能用了，以前按拼音找会出错。别的没有变。这两种数据库没有用全文索引，也没有按位比较，内容几万条以后会比 PostgreSQL 慢。
-
-要框架 0.1.25。没有升级步骤，能直接退回 0.3.0。
-
-### 0.3.0
-
-要框架 0.1.23。前端照新写法登记。站点自己传菜单的，`searchPlugin({ menus })` 改成 `searchPlugin({ blocks })`，每一项加 `id` 和 `fits: ['page']`，`path` 不变，挪过的位置还在。没有升级步骤，能直接退回 0.2.2，退回时把站点那一处也改回去。
-
-### 0.2.2
-
-某一种内容的 `aside` 出错时，记日志、跳过这一种，别的照样挑得出段落。没有升级步骤，能直接退回 0.2.1。
-
-### 0.2.1
-
-登记内容时能写 `aside`，不指定文件夹挑段落时跳过这些。没有升级步骤，能直接退回 0.2.0。
-
-### 0.2.0
-
-- 切词和拼音搬进了框架的 `eavekit.words`，这里不再有 `terms`、`match`、`content`、`pinyin` 四个模块，直接引用过的改成从那里引。要框架 0.1.16。
-- `forget` 那一刻正好取不到内容的，也不会忘掉“不许查”。没写 `every` 的内容，这个记录一直留着。
-
-没有升级步骤，能直接退回 0.1.1。
-
-### 0.1.1
-
-- 修好：标题是一长串重复的字时，一句查询能让后台停几秒到更久。`match` 里打分的函数也一样修了。
-- 修好：`forget` 过、内容还在的，下次整理又收了进来。
-- 修好：刚删掉的字，整理之前还能对上。
-- 一份内容取不出来，只丢这一份，不再让这一类都查不到。登记写错的，日志里说是哪个插件，别的照常。
-
-多一张表 `search_hidden`，启动时自己建。能直接退回 0.1.0，退回以后上面几条也回去了。
-
-### 0.1.0
-
-从实验室网站后台拆出来，单独成一个仓库。没有数据库升级步骤。
-
-- 新加能力 `search` 和 `search.passages`，别的插件能登记自己的内容。
-- 原来那份在用的站点：`eavekit.plugins.search` 改成 `eavekit_search`，自己继承的 `Source` 改名 `VectorSource`，创建时写成 `SearchPlugin(vectors=[…])`。`search_vectors`、`search_indexed` 两张表不变，向量不用重算。
-
-## 动手改
+## 开发
 
 ```bash
 pip install vendor/*.whl
@@ -222,4 +186,6 @@ pip install --find-links vendor -e '.[dev]'
 pytest && (cd web && node --test)
 ```
 
-许可证：[Apache-2.0](LICENSE)。
+## 许可证
+
+[Apache-2.0](LICENSE)

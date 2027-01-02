@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from eavekit import Command, Plugin, Setting, Task
+from eavekit import Command, Plugin, Setting, Task, i18n
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
@@ -28,6 +28,7 @@ from .embedder import Embedder, LocalEmbedder, NodeEmbedder, Offline, unpack
 from .index import Docs, Passages
 from .ranking import Rule, fuse, pick
 from .store import Hit, Item
+from .text import T
 
 __all__ = ["Embedder", "Found", "Hit", "Item", "LocalEmbedder", "NodeEmbedder", "Offline", "Passage", "Rule", "SearchPlugin", "Source", "Text", "VectorSource",
            "TEXT_RULE", "IMAGE_TEXT_RULE", "IMAGE_RULE", "chunks", "unpack"]
@@ -40,7 +41,7 @@ __all__ = ["Embedder", "Found", "Hit", "Item", "LocalEmbedder", "NodeEmbedder", 
 TEXT_RULE = Rule(floor=0.45, margin=0.15)
 IMAGE_TEXT_RULE = Rule(floor=0.50, margin=0.15)
 IMAGE_RULE = Rule(floor=0.38, margin=0.12, sigma=2, candidates=2000)
-_HAN = re.compile(r"[㐀-䶿一-鿿]")
+_HAN = re.compile(r"[㐀-䶿一-鿿]")  # i18n: 认汉字
 
 
 @dataclass
@@ -92,9 +93,9 @@ class SearchPlugin(Plugin):
     project = "eavekit/eavekit-plugin-search"
     provides = ("search", "search.passages")
     metadata = store.metadata
-    settings = (Setting("semantic_search", "语义搜索", True, "关闭后仅支持关键词和拼音搜索"),)
-    tasks = (Task("search.tidy", "tidy"),)
-    commands = (Command("reindex", "重建全部索引，在后台执行", "reindex"),)
+    settings = (Setting("semantic_search", T("set.semantic"), True, T("set.semantic.help")),)
+    tasks = (Task("search.tidy", "tidy", title=T("task.tidy")),)
+    commands = (Command("reindex", "重建全部索引，在后台执行", "reindex"),)  # i18n: 命令行说明
 
     def __init__(self, sources: Sequence[Source] = (), vectors: Sequence[VectorSource] = (), embedder: Embedder | None = None,
                  text_model: str = _models.TEXT_MODEL, image_model: str = _models.IMAGE_MODEL) -> None:
@@ -123,7 +124,7 @@ class SearchPlugin(Plugin):
         with self.kit.host.session() as db:
             n = self.docs.refill(db, everything=True)
             db.commit()
-        print(f"已加入 {n} 项，后台每分钟处理一次")
+        print(f"已加入 {n} 项，后台每分钟处理一次")  # i18n: 命令行输出
 
     # ---------------- 语义搜索：建索引，站点调用 ----------------
 
@@ -195,16 +196,16 @@ class SearchPlugin(Plugin):
 
     def routers(self) -> list[APIRouter]:
         host = self.kit.host
-        api = APIRouter(prefix="/search", tags=["检索"])
+        api = APIRouter(prefix="/search", tags=["检索"])  # i18n: 接口文档里用
 
-        @api.get("/find", summary="按关键词和拼音搜")
+        @api.get("/find", summary="按关键词和拼音搜")  # i18n: 接口文档里用
         def find(q: str = Query(..., min_length=1, max_length=200), kinds: str = Query("", max_length=1000), limit: int = Query(20, ge=1, le=100),
                  user: Any = host.user(), db: Session = host.db()):
             """kinds 用逗号隔开，不写就是全部。names 是有哪些种类，给页面做筛选。"""
             got = self.docs.find(db, user, q, set(kinds.split(",")) if kinds else None, limit)
-            return {"q": q, "names": {k: s.name for k, (_, s) in self.docs.sources().items()}, "items": got}
+            return {"q": q, "names": {k: i18n.local(s.name) for k, (_, s) in self.docs.sources().items()}, "items": got}
 
-        @api.get("/similar", summary="语义搜索")
+        @api.get("/similar", summary="语义搜索")  # i18n: 接口文档里用
         def similar(q: str = Query(..., min_length=1, max_length=100), limit: int = Query(12, ge=1, le=60),
                     user: Any = host.user(), db: Session = host.db()):
             """和关键词检索分开：关键词先出来，这个算好了再补在后面，算不了也不影响前面的。"""
@@ -212,7 +213,7 @@ class SearchPlugin(Plugin):
 
         if not self.by_node:
             return [api]
-        node = APIRouter(prefix="/worker/embed", tags=["处理节点"])
+        node = APIRouter(prefix="/worker/embed", tags=["处理节点"])  # i18n: 接口文档里用
         embedder = self.embedder
 
         @node.post("/next")

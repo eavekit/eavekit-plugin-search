@@ -11,7 +11,7 @@ const read = (name) => {
     if (tar.toString('utf8', at, at + 100).replace(/\0.*$/s, '') === name) return tar.toString('utf8', at + 512, at + 512 + size)
     at += 512 + Math.ceil(size / 512) * 512
   }
-  throw new Error(`安装包里没有 ${name}`)
+  throw new Error(`安装包里没有 ${name}`) // i18n: 只给跑测试的人看
 }
 
 const vue = `export const ref = value => ({ value }), computed = get => ({ get value () { return get() } })

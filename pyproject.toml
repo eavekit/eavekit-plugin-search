@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["eavekit>=0.1.25,<0.2"]
+dependencies = ["eavekit>=0.1.32,<0.2"]
 
 [project.optional-dependencies]
 pinyin = ["pypinyin>=0.51"]
@@ -21,10 +21,10 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["eavekit_search"]
+packages = ["eavekit_search", "eavekit_search.locales"]
 
 [tool.setuptools.package-data]
-eavekit_search = ["icon.svg"]
+eavekit_search = ["locales/*.json", "icon.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

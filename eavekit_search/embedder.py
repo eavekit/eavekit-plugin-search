@@ -43,7 +43,7 @@ def unpack(data: Any) -> bytes:
     """节点交回的 base64 → int8 向量，格式不对抛 ValueError。"""
     raw = base64.b64decode(str(data or ""), validate=True)
     if len(raw) not in DIMS:
-        raise ValueError("向量的长度不对")
+        raise ValueError("向量的长度不对")  # i18n: 回给处理节点
     return raw
 
 
@@ -77,7 +77,7 @@ class NodeEmbedder:
                 self._cache.move_to_end(q)
                 return hit
             if not self.online():
-                raise Offline("没有节点在线")
+                raise Offline("没有节点在线")  # i18n: 界面只看状态，不显示这句
             ask = _Ask(next(self._ids), q)
             self._queue.append(ask)
             self._open[ask.id] = ask
@@ -93,7 +93,7 @@ class NodeEmbedder:
             if ask in self._queue:
                 self._queue.remove(ask)
             if ask.result is None:
-                raise Offline("节点没有按时算完")
+                raise Offline("节点没有按时算完")  # i18n: 同上
             self._cache[q] = ask.result
             while len(self._cache) > 256:
                 self._cache.popitem(last=False)

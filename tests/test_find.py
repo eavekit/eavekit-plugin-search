@@ -4,7 +4,7 @@ import time
 
 import pytest
 from conftest import notes
-from eavekit import Kit, check
+from eavekit import Kit, check, i18n
 from eavekit.testing import Me
 from eavekit.words import match
 from fastapi import HTTPException
@@ -282,3 +282,8 @@ def test_a_failing_aside_only_loses_its_own(lab, db, monkeypatch, caplog):
     monkeypatch.setattr(lab.notes, "aside", lambda db: 1 / 0)
     find = lab.kit.service("search.passages").find
     assert find(db, Me(1), "太湖") == [] and "先跳过它" in caplog.text and find(db, Me(1), "太湖", folder=1)[0].title == "太湖"
+
+
+def test_names_in_english(lab):
+    lab.site.languages = ("zh-CN", "en")
+    assert [i18n.local(x.name, "en") for x in lab.kit.settings] == ["Semantic search"]

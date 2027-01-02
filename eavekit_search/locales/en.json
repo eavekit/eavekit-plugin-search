@@ -1,0 +1,6 @@
+{
+  "plugin.title": "Search",
+  "set.semantic": "Semantic search",
+  "set.semantic.help": "When this is off, only keyword and pinyin search work",
+  "task.tidy": "Update the search index"
+}

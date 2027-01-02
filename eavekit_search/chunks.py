@@ -6,7 +6,7 @@ SIZE = 400  # 一段大约多少字，模型最多看 512 个
 OVERLAP = 60  # 相邻两段重叠一点，免得一句话正好被切开
 MAX_CHUNKS = 400  # 一份文件最多多少段，太长的只算前面
 _BREAK = re.compile(r"[。！？；\n]|[.!?;](?=\s)")
-_WORD = re.compile(r"[㐀-䶿一-鿿A-Za-z0-9]")
+_WORD = re.compile(r"[㐀-䶿一-鿿A-Za-z0-9]")  # i18n: 认汉字
 
 
 def chunks(text: str) -> list[tuple[int, int]]:

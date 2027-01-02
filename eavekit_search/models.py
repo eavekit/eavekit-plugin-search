@@ -10,7 +10,7 @@ from typing import Any
 TEXT_MODEL = "BAAI/bge-small-zh-v1.5"
 IMAGE_MODEL = "OFA-Sys/chinese-clip-vit-base-patch16"
 # bge 要求查询前面加这一句，被查的内容不加
-QUERY_PREFIX = "为这个句子生成表示以用于检索相关文章："
+QUERY_PREFIX = "为这个句子生成表示以用于检索相关文章："  # i18n: 模型要的前缀
 BATCH = 32
 
 
@@ -60,7 +60,7 @@ class Models:
 
     def warm(self) -> None:
         """先把两个模型装好，第一次查询就不用等。"""
-        self.query("预热")
+        self.query("预热")  # i18n: 只用来让模型先跑一次
 
     def passages(self, texts: list[str]) -> list[bytes]:
         import torch

@@ -126,9 +126,9 @@ class Docs:
             some = getattr(p, "sources", None)
             for s in some if isinstance(some, list | tuple) else ():
                 if not all(hasattr(s, x) for x in ("key", "name", "read", "visible")):
-                    self._tell(f"插件 {p.name} 的 sources 里有一项不是登记给检索的内容，跳过")
+                    self._tell(f"插件 {p.name} 的 sources 里有一项不是登记给检索的内容，跳过")  # i18n: 写进日志
                 elif s.key in out:
-                    self._tell(f"插件 {out[s.key][0].name} 和 {p.name} 都登记了 {s.key}，只用前一个")
+                    self._tell(f"插件 {out[s.key][0].name} 和 {p.name} 都登记了 {s.key}，只用前一个")  # i18n: 写进日志
                 else:
                     out[s.key] = (p, s)
         return out
@@ -275,9 +275,9 @@ class Docs:
 
 # 问句里不含信息的说法，先去掉再切词
 _FILLER = re.compile(
-    r"请问|请帮我|帮我|告诉我|我想知道|有没有|是不是|能不能|为什么|什么时候|什么|怎么样|怎么|如何|哪些|哪个|哪里|哪一|"
-    r"多少|几个|是谁|谁是|关于|以及|还有|我们|你们|他们|咱们|这个|那个|这些|那些|一下|分别|可以|需要|目前|现在|"
-    r"[吗呢吧啊呀的了是在和与及或有被把对从到为]")
+    r"请问|请帮我|帮我|告诉我|我想知道|有没有|是不是|能不能|为什么|什么时候|什么|怎么样|怎么|如何|哪些|哪个|哪里|哪一|"  # i18n: 要去掉的中文说法
+    r"多少|几个|是谁|谁是|关于|以及|还有|我们|你们|他们|咱们|这个|那个|这些|那些|一下|分别|可以|需要|目前|现在|"  # i18n: 同上
+    r"[吗呢吧啊呀的了是在和与及或有被把对从到为]")  # i18n: 同上
 MAX_WORDS, MAX_DOCS = 24, 24  # 最多用几个词，细看几份
 CHUNK, OVERLAP = 600, 120
 MAX_PASSAGES, PER_DOC = 10, 3

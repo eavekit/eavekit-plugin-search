@@ -1,0 +1,6 @@
+{
+  "plugin.title": "检索",
+  "set.semantic": "语义搜索",
+  "set.semantic.help": "关闭后仅支持关键词和拼音搜索",
+  "task.tidy": "更新检索索引"
+}
